@@ -19,6 +19,9 @@
 #define SDL_MAIN_HANDLED
 #include "SDL.h"
 #include "SDL_syswm.h"
+#if defined(__APPLE__)
+#include "SDL_metal.h"
+#endif
 #include "nfd.h"
 
 #include "ultramodern/ultra64.h"
@@ -198,12 +201,21 @@ SDL_Window* window = nullptr;
 uint8_t* g_ww_rdram = nullptr;   // rdram base for the [nomercy][ww] write-watch diagnostic
 std::vector<recomp::GameEntry> supported_games;
 
+#if defined(__APPLE__)
+extern "C" void wcw_setup_apple_menu();
+#endif
+
 ultramodern::gfx_callbacks_t::gfx_data_t create_gfx() {
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) > 0) {
         exit_error("Failed to initialize SDL2: %s\n", SDL_GetError());
     }
+#if defined(__APPLE__)
+    // Native menu bar (app/Edit/Window): SDL creates none of its own, and
+    // installing ours after SDL_Init avoids SDL's video init replacing it.
+    wcw_setup_apple_menu();
+#endif
     fprintf(stdout, "SDL Video Driver: %s\n", SDL_GetCurrentVideoDriver());
     return {};
 }
@@ -213,6 +225,11 @@ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::
     uint32_t flags = SDL_WINDOW_RESIZABLE;
 #if defined(RT64_SDL_WINDOW_VULKAN)
     flags |= SDL_WINDOW_VULKAN;
+#elif defined(__APPLE__)
+    // RT64/plume renders through Metal on Apple: its RenderWindow is {NSWindow*, CAMetalLayer*},
+    // not {SDL_Window*, ...} (see plume's examples). Passing the SDL_Window* as the NSWindow* crashes
+    // in CocoaWindow when it sends -contentView to it.
+    flags |= SDL_WINDOW_METAL;
 #endif
     window = SDL_CreateWindow("WWF No Mercy: Recompiled",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960, flags);
@@ -224,6 +241,12 @@ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::
     SDL_GetWindowWMInfo(window, &wmInfo);
 #if defined(_WIN32)
     return ultramodern::renderer::WindowHandle{ wmInfo.info.win.window, GetCurrentThreadId() };
+#elif defined(__APPLE__)
+    SDL_MetalView metal_view = SDL_Metal_CreateView(window);
+    if (metal_view == nullptr) {
+        exit_error("Failed to create Metal view: %s\n", SDL_GetError());
+    }
+    return ultramodern::renderer::WindowHandle{ (void *)wmInfo.info.cocoa.window, SDL_Metal_GetLayer(metal_view) };
 #else
     return ultramodern::renderer::WindowHandle{ window };
 #endif
@@ -438,7 +461,7 @@ void queue_samples(int16_t* audio_data, size_t sample_count) {
             music_inited = true;
             const std::string id = recomp::mods::session_conversion_id();
             if (!id.empty()) {
-                conversion_music::init(recomp::get_config_path() / "music" / std::filesystem::u8path(id));
+                conversion_music::init(recomp::get_config_path() / "music" / std::filesystem::path(std::u8string(id.begin(), id.end())));
             }
         }
         conversion_music::on_game_audio(g_ww_rdram);
@@ -930,7 +953,7 @@ static void aki_models_read(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     try {
-        file_path = directory / std::filesystem::u8path(path);
+        file_path = directory / std::filesystem::path(std::u8string(path.begin(), path.end()));
     } catch (...) {
         _return(ctx, int32_t(-3));
         return;
@@ -1149,6 +1172,10 @@ static void register_texture_packs(const std::filesystem::path& app_folder, bool
 #endif
     }
 }
+
+#if defined(__APPLE__)
+extern "C" void wcw_setup_apple_menu();
+#endif
 
 int main(int argc, char** argv) {
     bool show_console = false;

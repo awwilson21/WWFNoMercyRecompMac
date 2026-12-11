@@ -61,6 +61,18 @@ target_compile_options(RecompiledFuncs PRIVATE -Wno-everything)
 target_include_directories(RecompiledFuncs PRIVATE ${RECOMP_INCLUDES})
 file(GLOB FUNC_C_SOURCES ${CMAKE_SOURCE_DIR}/RecompiledFuncs/*.c)
 target_sources(RecompiledFuncs PRIVATE ${FUNC_C_SOURCES})
+# The recompiled functions express MIPS jumps between functions as C tail calls
+# (func_x(rdram, ctx); return;), and the game main loop is such a cycle: it only
+# runs in constant host stack space when the compiler turns those into sibling
+# calls. At -O0 (Debug) every iteration pushes a host frame and the game thread
+# stack-overflows seconds into starting a match, so compile this target
+# optimized in every configuration (a Debug build is for debugging the port
+# around the game, not inside these generated files).
+if (MSVC)
+    target_compile_options(RecompiledFuncs PRIVATE $<$<CONFIG:Debug>:/O2>)
+else()
+    target_compile_options(RecompiledFuncs PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif()
 
 # --- [wcw romhack] Functions the post-recompile pipeline repaired (aki-roadmap#29) ---
 # tools/romhack/list_repaired_functions.py writes RecompiledFuncs/repaired_functions.txt; the runtime warns when a
@@ -113,6 +125,20 @@ set(DXC_GS_OPTS "${DXC_COMMON_OPTS}" "-E" "GSMain" "-T gs_6_0")
 set(DXC_RT_OPTS "${DXC_COMMON_OPTS}" "-D" "RT_SHADER" "-T" "lib_6_3" "-fspv-target-env=vulkan1.1spirv1.4" "-fspv-extension=SPV_KHR_ray_tracing" "-fspv-extension=SPV_EXT_descriptor_indexing")
 if (WIN32)
     set(DXC "${RT64DIR}/src/contrib/dxc/bin/x64/dxc.exe")
+elseif (APPLE)
+    # Mirror rt64's own DXC selection: the bundled compiler is named dxc-macos (not dxc)
+    # and needs DYLD_LIBRARY_PATH to find libdxcompiler.dylib next to it.
+    if (CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+        set(DXC "DYLD_LIBRARY_PATH=${RT64DIR}/src/contrib/dxc/lib/x64" "${RT64DIR}/src/contrib/dxc/bin/x64/dxc-macos")
+    else()
+        set(DXC "DYLD_LIBRARY_PATH=${RT64DIR}/src/contrib/dxc/lib/arm64" "${RT64DIR}/src/contrib/dxc/bin/arm64/dxc-macos")
+    endif()
+else()
+    if (CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+        set(DXC "LD_LIBRARY_PATH=${RT64DIR}/src/contrib/dxc/lib/x64" "${RT64DIR}/src/contrib/dxc/bin/x64/dxc-linux")
+    else()
+        set(DXC "LD_LIBRARY_PATH=${RT64DIR}/src/contrib/dxc/lib/arm64" "${RT64DIR}/src/contrib/dxc/bin/arm64/dxc-linux")
+    endif()
 endif()
 
 # --- SDL2 (recompui/recompinput expect sdl2_SOURCE_DIR on Windows) ---
@@ -122,6 +148,9 @@ if (WIN32)
     FetchContent_Declare(sdl2
         URL https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_VERSION}/SDL2-devel-${SDL2_VERSION}-VC.zip)
     FetchContent_MakeAvailable(sdl2)
+endif()
+if (APPLE)
+    find_package(SDL2 REQUIRED)
 endif()
 
 # --- RecompFrontend (recompui + recompinput) ---
@@ -164,6 +193,9 @@ if (WIN32)
     # (bit us when replacing the bootstrap's Wm2k-derived icon).
     set_property(SOURCE ${CMAKE_SOURCE_DIR}/icons/app.rc PROPERTY
         OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/icons/app.ico)
+endif()
+if (APPLE)
+    target_sources(NoMercyRecompiled PRIVATE ${CMAKE_SOURCE_DIR}/src/main/main_menu_apple.mm)
 endif()
 set(SOURCES
     ${CMAKE_SOURCE_DIR}/src/main/main.cpp
@@ -255,6 +287,9 @@ add_custom_command(TARGET NoMercyRecompiled POST_BUILD
 # PatchesLib MUST come before RecompiledFuncs: patched functions share their C symbol
 # name with the base recompiled copies, and the patch takes effect by winning static-lib
 # symbol resolution order (mirrors BMHero).
+if (APPLE)
+    target_link_libraries(NoMercyRecompiled PRIVATE SDL2::SDL2)
+endif()
 target_link_libraries(NoMercyRecompiled PRIVATE
     RecompiledFuncs
     recompui
