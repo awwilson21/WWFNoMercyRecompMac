@@ -289,6 +289,17 @@ add_custom_command(TARGET NoMercyRecompiled POST_BUILD
 # symbol resolution order (mirrors BMHero).
 if (APPLE)
     target_link_libraries(NoMercyRecompiled PRIVATE SDL2::SDL2)
+    # dlopen("librashader.dylib") in rt64's CRT filter searches @executable_path rpaths.
+    target_link_options(NoMercyRecompiled PRIVATE "LINKER:-rpath,@executable_path")
+    # CRT filter (rt64 [wcw crt]): librashader Metal runtime + presets/shaders next to the exe,
+    # mirroring the Windows post-build copies above. dlopen("librashader.dylib") finds it there;
+    # the Desktop bundle copy keeps them under Contents/Resources/crt + Contents/MacOS.
+    add_custom_command(TARGET NoMercyRecompiled POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${RT64DIR}/src/contrib/librashader/bin/arm64/librashader.dylib"
+            $<TARGET_FILE_DIR:NoMercyRecompiled>
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${RT64DIR}/src/contrib/crt" "$<TARGET_FILE_DIR:NoMercyRecompiled>/crt")
 endif()
 target_link_libraries(NoMercyRecompiled PRIVATE
     RecompiledFuncs
