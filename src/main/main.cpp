@@ -203,6 +203,15 @@ std::vector<recomp::GameEntry> supported_games;
 
 #if defined(__APPLE__)
 extern "C" void wcw_setup_apple_menu();
+
+// Menu-bar actions (main_menu_apple.mm): return to the launcher overlay / open Settings.
+extern "C" void wcw_return_to_launcher() {
+    recompui::show_launcher_context_forced();
+}
+
+extern "C" void wcw_open_settings() {
+    recompui::config::open();
+}
 #endif
 
 ultramodern::gfx_callbacks_t::gfx_data_t create_gfx() {

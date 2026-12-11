@@ -21,8 +21,13 @@ static void wcw_post_quit_event() {
     fprintf(stderr, "[wcw] quit requested (menu/Dock): posting SDL_QUIT so saves flush on clean shutdown\n");
 }
 
+extern "C" void wcw_return_to_launcher();
+extern "C" void wcw_open_settings();
+
 @interface WCWMenuHandler : NSObject
 - (void)quitApp:(id)sender;
+- (void)returnToLauncher:(id)sender;
+- (void)openSettings:(id)sender;
 - (void)handleQuitAppleEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply;
 @end
 
@@ -30,6 +35,16 @@ static void wcw_post_quit_event() {
 - (void)quitApp:(id)sender {
     (void)sender;
     wcw_post_quit_event();
+}
+
+- (void)returnToLauncher:(id)sender {
+    (void)sender;
+    wcw_return_to_launcher();
+}
+
+- (void)openSettings:(id)sender {
+    (void)sender;
+    wcw_open_settings();
 }
 
 // Dock Quit and AppleScript "tell application to quit" arrive as an
@@ -91,6 +106,17 @@ extern "C" void wcw_setup_apple_menu() {
         [appMenu addItemWithTitle:@"Show All"
                            action:@selector(unhideAllApplications:)
                     keyEquivalent:@""];
+        [appMenu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *settingsItem = [[NSMenuItem alloc] initWithTitle:@"Settings..."
+                                                                action:@selector(openSettings:)
+                                                         keyEquivalent:@","];
+        settingsItem.target = wcwMenuHandler;
+        [appMenu addItem:settingsItem];
+        NSMenuItem *launcherItem = [[NSMenuItem alloc] initWithTitle:@"Return to Launcher"
+                                                                action:@selector(returnToLauncher:)
+                                                         keyEquivalent:@""];
+        launcherItem.target = wcwMenuHandler;
+        [appMenu addItem:launcherItem];
         [appMenu addItem:[NSMenuItem separatorItem]];
         wcwMenuHandler = [[WCWMenuHandler alloc] init];
         NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"Quit %@", appName]
