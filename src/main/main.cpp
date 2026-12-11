@@ -21,6 +21,9 @@
 #include "SDL_syswm.h"
 #if defined(__APPLE__)
 #include "SDL_metal.h"
+#include <mach-o/dyld.h>
+#include <unistd.h>
+#include <cerrno>
 #endif
 #include "nfd.h"
 
@@ -204,9 +207,47 @@ std::vector<recomp::GameEntry> supported_games;
 #if defined(__APPLE__)
 extern "C" void wcw_setup_apple_menu();
 
-// Menu-bar actions (main_menu_apple.mm): return to the launcher overlay / open Settings.
+// Menu-bar actions (main_menu_apple.mm): return to the launcher / open Settings.
+// A running game session cannot be restarted in-process (recomp::start is one-shot:
+// quit() parks the game threads for good), so Return to Launcher ends the session
+// with a clean shutdown and main() relaunches the process into the launcher, where
+// Start Game begins a fresh session that picks up any settings changes.
+static std::atomic_bool wcw_relaunch_to_launcher = false;
+extern char **environ;
+
+static void wcw_exec_self_at_launcher() {
+    char exePath[4096];
+    uint32_t size = sizeof(exePath);
+    if (_NSGetExecutablePath(exePath, &size) != 0) {
+        fprintf(stderr, "[wcw] return to launcher: _NSGetExecutablePath failed\n");
+        return;
+    }
+    // Rebuild environ: drop WCW_AUTOBOOT (it would skip the launcher again) and
+    // force WCW_SHOW_LAUNCHER=1 so the fresh process waits at the launcher menu.
+    std::vector<char *> envp;
+    for (char **e = environ; *e != nullptr; ++e) {
+        if (strncmp(*e, "WCW_AUTOBOOT=", 13) == 0 || strncmp(*e, "WCW_SHOW_LAUNCHER=", 18) == 0) {
+            continue;
+        }
+        envp.push_back(*e);
+    }
+    envp.push_back((char *)"WCW_SHOW_LAUNCHER=1");
+    envp.push_back(nullptr);
+    char *argv[] = { exePath, nullptr };
+    fprintf(stderr, "[wcw] return to launcher: relaunching %s\n", exePath);
+    fflush(stderr);
+    execve(exePath, argv, envp.data());
+    fprintf(stderr, "[wcw] return to launcher: execve failed: %s\n", strerror(errno));
+}
+
 extern "C" void wcw_return_to_launcher() {
-    recompui::show_launcher_context_forced();
+    if (ultramodern::is_game_started()) {
+        fprintf(stderr, "[wcw] return to launcher: exiting game session (clean shutdown, saves flush), then relaunch to launcher\n");
+        wcw_relaunch_to_launcher = true;
+        ultramodern::quit();
+    } else {
+        recompui::show_launcher_context_forced();
+    }
 }
 
 extern "C" void wcw_open_settings() {
@@ -1441,7 +1482,9 @@ int main(int argc, char** argv) {
     // the launcher for dev iteration (tools/cycle.ps1, capture scripts): loads the given
     // ROM path ("1" = wcw.z64 in the working dir) and boots immediately.
     std::u8string game_id = u8"wwf.nomercy.us";
-    const char* autoboot = getenv("WCW_AUTOBOOT");
+    // WCW_SHOW_LAUNCHER=1 is set by the Return-to-Launcher relaunch (wcw_exec_self_at_launcher):
+    // always land on the launcher menu, never autoboot, so Start Game starts a fresh session.
+    const char* autoboot = (getenv("WCW_SHOW_LAUNCHER") != nullptr) ? nullptr : getenv("WCW_AUTOBOOT");
     if (autoboot != nullptr) {
         std::filesystem::path autoboot_rom = (autoboot[0] != '\0' && strcmp(autoboot, "1") != 0)
             ? std::filesystem::path(autoboot) : std::filesystem::path("nomercy.z64");
@@ -1665,6 +1708,15 @@ int main(int argc, char** argv) {
     recomp::start(version, {}, rsp_callbacks, renderer_callbacks, audio_callbacks,
         input_callbacks, gfx_callbacks, events_callbacks, error_callbacks, threads_callbacks);
     fprintf(stderr, "[wcw] recomp::start returned\n");
+
+#if defined(__APPLE__)
+    // Return to Launcher: the clean shutdown above finished (threads parked, saves
+    // flushed); replace this process image with a fresh one at the launcher menu.
+    if (wcw_relaunch_to_launcher.load()) {
+        wcw_exec_self_at_launcher();
+        // execve only returns on failure; fall through to a normal exit.
+    }
+#endif
 
     NFD_Quit();
     return 0;

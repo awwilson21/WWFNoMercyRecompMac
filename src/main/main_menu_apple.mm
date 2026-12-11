@@ -75,6 +75,7 @@ extern "C" void wcw_setup_apple_menu() {
         NSApplication *app = [NSApplication sharedApplication];
         NSString *appName = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
         if (appName == nil) appName = @"WWE";
+        wcwMenuHandler = [[WCWMenuHandler alloc] init];
 
         NSMenu *mainMenu = [[NSMenu alloc] init];
 
@@ -118,7 +119,6 @@ extern "C" void wcw_setup_apple_menu() {
         launcherItem.target = wcwMenuHandler;
         [appMenu addItem:launcherItem];
         [appMenu addItem:[NSMenuItem separatorItem]];
-        wcwMenuHandler = [[WCWMenuHandler alloc] init];
         NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"Quit %@", appName]
                                                           action:@selector(quitApp:)
                                                    keyEquivalent:@"q"];
