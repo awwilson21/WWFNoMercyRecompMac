@@ -29,6 +29,11 @@ patches/*.d
 # RSP recompiler output
 rsp/*.cpp
 
+# Local upstream N64Recomp clone used to build the root N64Recomp/RSPRecomp
+# binaries above (like those binaries, machine-local tooling — not project source;
+# the pinned copy used by the build lives in lib/N64ModernRuntime)
+N64RecompSource/
+
 # Recompiler binaries copied into the repo + their MinGW runtime DLLs
 N64Recomp
 N64Recomp.exe
@@ -56,6 +61,10 @@ disasm/undefined_funcs_auto.txt
 disasm/undefined_syms_auto.txt
 disasm/nomercy.ld
 disasm/nomercy.d
+
+# Python (tools/*.py diagnostics)
+__pycache__/
+*.py[cod]
 
 # OS / editor
 .vs/
