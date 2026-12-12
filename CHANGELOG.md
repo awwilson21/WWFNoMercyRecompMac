@@ -45,6 +45,8 @@ recorded here.
   dynamic range and presented through an scRGB swap chain; user-facing HDR
   wording is platform-neutral.
 - Warning cleanup throughout.
+- MSAA is no longer selectable, so frame generation is never suppressed
+  by it (supersedes the MSAA suppression note above).
 
 ## Runtime
 
@@ -66,6 +68,14 @@ recorded here.
   options hidden on Mac.
 - HDR option descriptions are platform-neutral.
 - Forced-launcher show/hide correctness fix.
+- Rendering modes replace the Resolution / Downsampling / MSAA / Present
+  Filtering options: Legacy, Native, SS 2x and SS 4x (not recommended).
+  Rendering defaults to fullscreen Native; supersampling is the only
+  remaining scaling quality choice.
+- FPS Counter toggle shows the presented frames per second at the top
+  left of the screen.
+- Save Settings as Default: while on, Apply also records the current
+  settings as the defaults used by new configs.
 
 ## Housekeeping
 
