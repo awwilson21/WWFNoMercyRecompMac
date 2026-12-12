@@ -5,7 +5,7 @@ No game assets or ROMs are included in this repository—you must provide your o
 
 Updates & Changelog
 
-For macOS-specific changes, build fixes, and port progress, see the [Changelog](changelog.md).
+For macOS-specific changes, build fixes, and port progress, see the [Changelog](CHANGELOG.md).
 
 Original Upstream README (Deprecated / Reference Only)
 
