@@ -1,4 +1,15 @@
-# WWF No Mercy: Recompiled
+WWF No Mercy: Recompiled (Apple Silicon Port)
+
+About This Fork: This repository (WWFNoMercyRecompMac) is an independent Apple Silicon (macOS) port forked from the original jessetbh/WWFNoMercyRecomp project.
+No game assets or ROMs are included in this repository—you must provide your own legally obtained ROM to build and run the game.
+
+Updates & Changelog
+
+For macOS-specific changes, build fixes, and port progress, see the Changelog.
+
+Original Upstream README (Deprecated / Reference Only)
+
+The documentation below is preserved from the original jessetbh/WWFNoMercyRecomp repository for general reference. Some build steps, dependencies, or platform notes below may not apply to this macOS port.
 
 WWF No Mercy: Recompiled is a project that uses
 [N64Recomp](https://github.com/N64Recomp/N64Recomp) to **statically recompile** the
